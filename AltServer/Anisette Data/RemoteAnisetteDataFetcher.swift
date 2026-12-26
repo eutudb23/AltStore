@@ -43,13 +43,17 @@ struct RemoteAnisetteData: Sendable
 
     func makeAnisetteData() -> ALTAnisetteData
     {
+        // Match PR #1894 and the updated recommendation on #1864: preserve the provider's model and user agent.
+        // Rewrite only the authentication description; provisioning and cached client info stay provider-native.
+        let authenticationDescription = self.deviceDescription.replacingOccurrences(of: #"<(?:Mac OS X|macOS);[^>]*>"#,
+                                                                                   with: "<Mac OS X;26.6;25F84>", options: .regularExpression)
         return ALTAnisetteData(machineID: self.machineID,
                                oneTimePassword: self.oneTimePassword,
                                localUserID: self.localUserID,
                                routingInfo: self.routingInfo,
                                deviceUniqueIdentifier: self.deviceUniqueIdentifier,
                                deviceSerialNumber: self.deviceSerialNumber,
-                               deviceDescription: self.deviceDescription,
+                               deviceDescription: authenticationDescription,
                                date: Date(),
                                locale: .current,
                                timeZone: .current)
