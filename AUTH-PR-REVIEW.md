@@ -19,13 +19,13 @@ The selected provider's public `/v3/client_info` returns a `MacBookPro13,3` / `M
 | [AltStore #1903](https://github.com/altstoreio/AltStore/issues/1903) / [#1904](https://github.com/altstoreio/AltStore/issues/1904) | #1903's follow-up reports the OS-only recipe working for Mac installation and iPhone refresh. #1904 and the #1864 follow-up warn that a full unrelated model override may introduce a different error. |
 | [AltStore #1851](https://github.com/altstoreio/AltStore/pull/1851) / [AltSign #66](https://github.com/rileytestut/AltSign/pull/66) | #1851's provider User-Agent assignment is included by #1894. Merged AltSign #66 is already present in our dependency. Applying those same fixes again would not explain the Mac failure. |
 | [AltSign #65](https://github.com/rileytestut/AltSign/pull/65) | Adds clock-skew advice, not a sign-in protocol fix. Clock check here found under one second of difference; no system clock changes were made. |
-| [AltSign #68](https://github.com/rileytestut/AltSign/pull/68) | New client-app identification fields for an initial -20970 rejection. Its description says Mac/iPhone compilation and live verification are still needed. Our reproduced attempt passed initial sign-in and reached code entry, so this is not the observed failure; deferred. |
+| [AltSign #68](https://github.com/rileytestut/AltSign/pull/68) | Initially deferred because the first reproduction reached code entry. The next live attempt with the OS-profile correction returned -20970, matching linked issue #1922. Applied its exact four-field change as AltSign commit `874b77e` (original `eb591ecc`). Both local Mac/iOS builds now pass; live account authentication remains unverified. |
 | [AltSign #53](https://github.com/rileytestut/AltSign/pull/53) | Bounded retries for unstructured 5xx responses, with regression tests and reported recovery on another setup. Potential fallback. Its diff is against older authentication code and changes the User-Agent to an Xcode identity, so it needs a careful port rather than a blind cherry-pick onto today's provider-identity/resynchronization flow. Not applied. |
 | [AltSign #57](https://github.com/rileytestut/AltSign/pull/57) | Draft cooldown / rate-limit coordination. Its stated timing policy is provisional, and our captured failure contains no HTTP 429. Not applied. |
 
 ## Current candidate and validation
 
-- Source: `fix/apple-29004-pr1920`, with PR #1920, PR #1894, Mac adaptations, current upstream AltSign, build compatibility fixes, and authentication-stage diagnostics.
+- Source: `fix/apple-29004-pr1920`, with PR #1920, PR #1894, AltSign PR #68, Mac adaptations, current upstream AltSign, build compatibility fixes, and authentication-stage diagnostics.
 - Both final Release builds passed (physical-device iOS, universal macOS); compilation signing disabled. Same build-only deployment overrides and temporary/restored libcurl repacking as described in `PR1920-VALIDATION.md`.
 - Five checks of the production Mac conversion method passed: legacy Mac profile, `macOS` label, non-Mac profile, missing OS segment, and already-correct profile. They check preservation of provider metadata and all supplied anisette fields.
 - All nine existing mocked identity-retry checks passed again.
@@ -35,7 +35,15 @@ The selected provider's public `/v3/client_info` returns a `MacBookPro13,3` / `M
 
 Current artifacts:
 
-- `Build-fork-pr1920/Artifacts/AltServer-PR1894-1920.app` — running Mac candidate.
-- `Build-fork-pr1920/Artifacts/AltStore-PR1894-1920-unsigned.ipa` — matching iPhone candidate, to be signed using Option → Sideload .ipa in the running AltServer.
+- `Build-fork-pr1920/Artifacts/AltServer-AuthFix-PR68.app` — running Mac candidate, including all three PRs.
+- `Build-fork-pr1920/Artifacts/AltStore-AuthFix-PR68-unsigned.ipa` — matching iPhone candidate, to be signed using Option → Sideload .ipa in the running AltServer.
 
 The original PR1920-only and intermediate diagnostics artifacts are retained for comparison. Their names distinguish them from this current candidate. This is a reported compatibility workaround under test, not a confirmed official fix or a diagnosis of an Apple outage.
+
+## Follow-up: -20970
+
+The user-reported next attempt returned `Apple.APIError -20970` rather than HTTP 503. [AltSign PR #68](https://github.com/rileytestut/AltSign/pull/68) and [AltStore issue #1922](https://github.com/altstoreio/AltStore/issues/1922) describe missing client-app identification producing that same message even with valid credentials. This report does not prove that every -20970 has that cause.
+
+The exact PR adds `capp = Xcode` to the client dictionary, `X-Apple-Client-App-Name = Xcode` to GrandSlam and 2FA requests, and `X-Apple-I-Client-Bundle-Id = com.apple.dt.Xcode` to GrandSlam requests. It applied cleanly onto the existing fixes. Both final Release builds passed, and the ad hoc Mac signature was verified. The new Mac app process was confirmed running from the PR68 artifact path. The earlier failed-install alert prevented a normal quit; the old process was stopped before launching the new app. No account credentials were entered by the agent.
+
+The previous stage-log stream did not capture the new operation labels; no precise-stage claim is made from that empty capture. The compiled binaries contain the diagnostic labels, but their delivery through macOS logging remains unverified. Live Apple sign-in with PR #68 still requires a user retry.
