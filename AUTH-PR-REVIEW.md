@@ -36,7 +36,7 @@ The selected provider's public `/v3/client_info` returns a `MacBookPro13,3` / `M
 Current artifacts:
 
 - `Build-fork-pr1920/Artifacts/AltServer-AuthFix-PR68.app` — running Mac candidate, including all three PRs.
-- `Build-fork-pr1920/Artifacts/AltStore-AuthFix-PR68-LaunchFixed-unsigned.ipa` — corrected iPhone candidate, to be signed using Option → Sideload .ipa in the running AltServer.
+- `Build-fork-pr1920/Artifacts/AltStore-AuthFix-MigrationFixed-unsigned.ipa` — current iPhone candidate with PR #1783, to be signed using Option → Sideload .ipa in the running AltServer.
 
 The original PR1920-only and intermediate diagnostics artifacts are retained for comparison. Their names distinguish them from this current candidate. This is a reported compatibility workaround under test, not a confirmed official fix or a diagnosis of an Apple outage.
 
@@ -62,3 +62,25 @@ Validation:
 - The local build helper now runs the validator after successful Xcode builds. Future handoffs should also validate the final IPA after fresh extraction, as performed here.
 - New iPhone artifact: `Build-fork-pr1920/Artifacts/AltStore-AuthFix-PR68-LaunchFixed-unsigned.ipa`. The earlier IPAs remain known-broken artifacts for comparison and should not be installed. All authentication PR changes are retained.
 - The corrected archive still requires AltServer signing and an in-place reinstall. Successful physical-device launch of this replacement is not yet verified. No app data was deleted.
+
+## Exact startup error and PR1783 migration guard
+
+The full launch console and user screenshot agree:
+
+```text
+NSCocoaErrorDomain Code=512
+The file “Apps” couldn’t be saved in the folder “Application Support”.
+Underlying: NSPOSIXErrorDomain Code=22 “Invalid argument”
+```
+
+Both original and replacement item URLs resolve to the same private `Library/Application Support/Apps/` directory. The console logs `Failed to migrate database to app group` and `Failed to start DatabaseManager`. A subsequent abort stack includes `DatabaseManager.purgeLoggedErrors` saving through a persistent store coordinator that never successfully opened. These are captured observations; the crash's coordinator symbol alone does not establish database corruption.
+
+Found an exact existing fix: [AltStore PR #1783](https://github.com/altstoreio/AltStore/pull/1783), opened September 5, 2026, last updated November 24, still open at review. It checks actual shared-container availability as well as Info.plist metadata before migration, and avoids replacing Apps with itself. Applied the exact commit `ad0dbb2c` as `cd0bed89`, retaining the authentication patches.
+
+Five local file-fixture checks of the production method pass. The unpatched upstream method fails the same regression check by changing/removing the existing database fixture when no shared container is available. The fixture uses local disposable files, not user/device data. Normal folder migration between different destinations also passes; full Core Data schema migration across real app versions is not covered. The new physical-device iOS Release build passes and the final IPA passes ZIP integrity, fresh-extraction runtime dependency resolution, and architecture checks.
+
+Before a new device test, the current phone app's Library directory was copied to `/Users/kai/Desktop/AltStore-Recovery-20261226-190025/Library` (13 files, 8,725,251 bytes). The initial whole-container pull stopped at protected container metadata; the separate Library copy succeeded. This is a local Library backup, not a full device/keychain backup or a guarantee of recovering state from before the failing migrations. No source/device files were deleted during backup.
+
+Latest artifact: `Build-fork-pr1920/Artifacts/AltStore-AuthFix-MigrationFixed-unsigned.ipa`. It includes PR #1783 as well as PR #1920, PR #1894, AltSign #68, and the OpenSSL embedding correction. In-place installation and successful launch on the phone still require verification.
+
+PR numbering is repository-local: AltSign #68 was opened December 25, 2026 at 22:22 UTC; AltStore #1920 was opened the same day at 08:45 UTC. AltStore #1894 is older (December 7; updated December 13). Age alone neither establishes nor rules out applicability; #1783 matches the extracted startup error and current source exactly.
