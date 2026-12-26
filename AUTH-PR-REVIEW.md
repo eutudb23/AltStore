@@ -35,7 +35,7 @@ The selected provider's public `/v3/client_info` returns a `MacBookPro13,3` / `M
 
 Current artifacts:
 
-- `Build-fork-pr1920/Artifacts/AltServer-AuthFix-PR68.app` — running Mac candidate, including all three PRs.
+- `Build-fork-pr1920/Artifacts/AltServer-Auth-HTTPDiagnostics.app` — current Mac diagnostic build; authentication behavior retained.
 - `Build-fork-pr1920/Artifacts/AltStore-AuthFix-MigrationFixed-unsigned.ipa` — current iPhone candidate with PR #1783, to be signed using Option → Sideload .ipa in the running AltServer.
 
 The original PR1920-only and intermediate diagnostics artifacts are retained for comparison. Their names distinguish them from this current candidate. This is a reported compatibility workaround under test, not a confirmed official fix or a diagnosis of an Apple outage.
@@ -84,3 +84,13 @@ Before a new device test, the current phone app's Library directory was copied t
 Latest artifact: `Build-fork-pr1920/Artifacts/AltStore-AuthFix-MigrationFixed-unsigned.ipa`. It includes PR #1783 as well as PR #1920, PR #1894, AltSign #68, and the OpenSSL embedding correction. In-place installation and successful launch on the phone still require verification.
 
 PR numbering is repository-local: AltSign #68 was opened December 25, 2026 at 22:22 UTC; AltStore #1920 was opened the same day at 08:45 UTC. AltStore #1894 is older (December 7; updated December 13). Age alone neither establishes nor rules out applicability; #1783 matches the extracted startup error and current source exactly.
+
+## Latest installation attempt: initial complete-stage HTTP 503
+
+The next screenshot identifies `AuthenticationStage = complete`, `HTTPStatusCode = 503`, during Mac AltServer installation of the migration-fixed IPA. The user confirmed that this attempt failed **before any verification-code prompt**. This is different from the earlier after-code reproduction. Installation stopped before the new phone IPA could be installed; it does not establish whether the migration fix launches successfully.
+
+CFNetwork metadata for this attempt shows the first GrandSlam exchange returning HTTP 200 on connection 19, followed by HTTP 503 on connection 20. The screenshot identifies the latter as `complete`. This establishes separate connections for these two requests; it does not identify why Apple returned 503. No HTTP 429 or structured Apple error was recovered from the existing logs. The selected authentication code includes AltSign PR #68. A fresh upstream fetch found no newer commits on official AltStore classic or AltSign notarized. The AltSign PR #68 head also remains unchanged.
+
+**The Mac authentication failure remains unresolved.** No additional authentication behavior, profile rewrite, identity retry policy, or request replay was introduced for this attempt. A diagnostics-only Mac build now attaches response MIME type, byte count, public server Date, and numeric Apple status fields if the failing body parses as an Apple status plist. It does not expose request bodies, response bodies, credentials, cookies, or tokens. This is for classification of the next failure, not a claimed fix.
+
+The Mac Release build and bundle-dependency check passed (10 binaries / 14 bundled dependency references). Its artifact was ad hoc signed, verified, and launched as `AltServer-Auth-HTTPDiagnostics.app`, with stdout/stderr directed to `Validation/http-diagnostics-console.log`. The phone IPA remains `AltStore-AuthFix-MigrationFixed-unsigned.ipa`; another iPhone build is not needed to diagnose this Mac error.
