@@ -24,7 +24,7 @@ extension ImportCertificateViewController
             switch self
             {
             case .incorrectPassword: return NSLocalizedString("The provided password is incorrect, or the certificate itself is invalid.", comment: "")
-            case .invalidCertificate: return NSLocalizedString("The provided certificate is expired or was created by another Apple ID.", comment: "")
+            case .invalidCertificate: return NSLocalizedString("The imported certificate’s serial number doesn’t match the development certificates returned for this team.", comment: "")
             }
         }
     }

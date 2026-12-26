@@ -576,7 +576,7 @@ private extension AuthenticationOperation
             }
         }
         
-        func replaceCertificate(from certificates: [ALTCertificate])
+        func replaceCertificate(from certificates: [ALTCertificate], importCandidates: [ALTCertificate])
         {
             Task<Void, Never> { @MainActor in
                 do
@@ -589,7 +589,7 @@ private extension AuthenticationOperation
                     {
                         let certificate = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<ALTCertificate, Error>) in
                             let importCertificateViewController = self.storyboard.instantiateViewController(withIdentifier: "importCertificateViewController") as! ImportCertificateViewController
-                            importCertificateViewController.validCertificates = certificates
+                            importCertificateViewController.validCertificates = importCandidates
                             importCertificateViewController.completionHandler = { result in
                                 continuation.resume(with: result)
                             }
@@ -652,16 +652,35 @@ private extension AuthenticationOperation
                     localCertificate.machineIdentifier = machineIdentifier
                     completionHandler(.success(localCertificate))
                 }
-                else if certificates.isEmpty
-                {
-                    // No certificates, so request a new one.
-                    requestCertificate()
-                }
                 else
                 {
-                    // We don't have private keys for any of the certificates,
-                    // so we need to revoke one and create a new one.
-                    replaceCertificate(from: certificates)
+                    // Xcode signs with unified Apple Development identities. Keep these
+                    // available for import and reuse, never as new revocation candidates.
+                    ALTAppleAPI.shared.fetchAppleDevelopmentCertificates(for: team, session: session) { unified, error in
+                        if let error = error {
+                            NSLog("[AltStore] Apple Development lookup failed (%ld)", (error as NSError).code)
+                        }
+                        let additional = unified ?? []
+                        if let data = Keychain.shared.signingCertificate,
+                           let local = ALTCertificate(p12Data: data, password: nil),
+                           let match = additional.first(where: { $0.serialNumber == local.serialNumber })
+                        {
+                            local.machineIdentifier = match.machineIdentifier
+                            completionHandler(.success(local))
+                        }
+                        else if !certificates.isEmpty
+                        {
+                            replaceCertificate(from: certificates, importCandidates: certificates + additional)
+                        }
+                        else if let error = error
+                        {
+                            completionHandler(.failure(error))
+                        }
+                        else
+                        {
+                            requestCertificate()
+                        }
+                    }
                 }
             }
             catch
