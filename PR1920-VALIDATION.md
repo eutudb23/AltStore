@@ -1,6 +1,6 @@
 # AltStore -29004 test build — 2026-12-26
 
-**Current candidate:** see [AUTH-PR-REVIEW.md](AUTH-PR-REVIEW.md). The first live attempt progressed past -29004 but failed with HTTP 503 after code entry. A later build adds PR #1894 and the Mac OS-profile adaptation from the updated #1864 discussion. The artifacts below describe the initial build.
+**Current candidate:** see [AUTH-PR-REVIEW.md](AUTH-PR-REVIEW.md). Earlier IPAs described here are known to lack OpenSSL and terminate at launch; use the LaunchFixed IPA documented in that review. The first live attempt progressed past -29004 but failed with HTTP 503 after code entry. A later build adds PR #1894 and the Mac OS-profile adaptation from the updated #1864 discussion. The artifacts below describe the initial build.
 
 ## Source and fork synchronization
 

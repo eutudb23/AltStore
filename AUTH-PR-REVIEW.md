@@ -36,7 +36,7 @@ The selected provider's public `/v3/client_info` returns a `MacBookPro13,3` / `M
 Current artifacts:
 
 - `Build-fork-pr1920/Artifacts/AltServer-AuthFix-PR68.app` — running Mac candidate, including all three PRs.
-- `Build-fork-pr1920/Artifacts/AltStore-AuthFix-PR68-unsigned.ipa` — matching iPhone candidate, to be signed using Option → Sideload .ipa in the running AltServer.
+- `Build-fork-pr1920/Artifacts/AltStore-AuthFix-PR68-LaunchFixed-unsigned.ipa` — corrected iPhone candidate, to be signed using Option → Sideload .ipa in the running AltServer.
 
 The original PR1920-only and intermediate diagnostics artifacts are retained for comparison. Their names distinguish them from this current candidate. This is a reported compatibility workaround under test, not a confirmed official fix or a diagnosis of an Apple outage.
 
@@ -47,3 +47,18 @@ The user-reported next attempt returned `Apple.APIError -20970` rather than HTTP
 The exact PR adds `capp = Xcode` to the client dictionary, `X-Apple-Client-App-Name = Xcode` to GrandSlam and 2FA requests, and `X-Apple-I-Client-Bundle-Id = com.apple.dt.Xcode` to GrandSlam requests. It applied cleanly onto the existing fixes. Both final Release builds passed, and the ad hoc Mac signature was verified. The new Mac app process was confirmed running from the PR68 artifact path. The earlier failed-install alert prevented a normal quit; the old process was stopped before launching the new app. No account credentials were entered by the agent.
 
 The previous stage-log stream did not capture the new operation labels; no precise-stage claim is made from that empty capture. The compiled binaries contain the diagnostic labels, but their delivery through macOS logging remains unverified. Live Apple sign-in with PR #68 still requires a user retry.
+
+## Launch crash: confirmed missing OpenSSL framework
+
+The user then reported the installed IPA terminating on launch. Five AltStore crash reports were retrieved from the user's iPhone without erasing the reports on the device. All five identify `DYLD`, `Library missing`, and `Library not loaded: @rpath/OpenSSL.framework/OpenSSL`, referenced by AltStoreCore. This is a confirmed packaging defect in our supplied IPA, rather than a new Apple authentication error. The earlier linker compatibility change removed explicit XCFramework handling; SwiftPM still linked AltStoreCore against OpenSSL but did not embed its transitive dynamic dependency into the iPhone app.
+
+Corrected the project to embed the already-processed `OpenSSL.framework` from `BUILT_PRODUCTS_DIR` in AltStore's Embed Frameworks phase, with CodeSignOnCopy and RemoveHeadersOnCopy. Processing remains owned by SwiftPM, avoiding the earlier duplicate-XCFramework tasks. A fresh Mac build confirms its direct package dependency already embeds OpenSSL automatically.
+
+Validation:
+
+- Moved aside the previous built iPhone app, then rebuilt it successfully to ensure no stale framework could mask the defect. The new build log explicitly copies OpenSSL into the app. Its binary is arm64, platform IOS, minimum OS 12.0.
+- Added `Scripts/validate_bundle_dependencies.py`. The original delivered IPA fails its check with exactly the missing OpenSSL dependency. A freshly packaged and freshly extracted corrected IPA passes: 6 Mach-O binaries, 10 bundled dependency references, required architectures present. ZIP integrity also passes.
+- Moved aside the previous built Mac app and rebuilt successfully; its new bundle passes the same check: 10 Mach-O binaries and 14 bundled dependency references.
+- The local build helper now runs the validator after successful Xcode builds. Future handoffs should also validate the final IPA after fresh extraction, as performed here.
+- New iPhone artifact: `Build-fork-pr1920/Artifacts/AltStore-AuthFix-PR68-LaunchFixed-unsigned.ipa`. The earlier IPAs remain known-broken artifacts for comparison and should not be installed. All authentication PR changes are retained.
+- The corrected archive still requires AltServer signing and an in-place reinstall. Successful physical-device launch of this replacement is not yet verified. No app data was deleted.
