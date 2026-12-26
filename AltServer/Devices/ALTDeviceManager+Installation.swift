@@ -440,10 +440,15 @@ private extension ALTDeviceManager
         dataTask.resume()
     }
     
-    func authenticate(appleID: String, password: String, anisetteData: ALTAnisetteData, completionHandler: @escaping (Result<(ALTAccount, ALTAppleAPISession), Error>) -> Void)
+    func authenticate(appleID: String, password: String, anisetteData: ALTAnisetteData, remainingIdentityReplacements: Int = 10,
+                      completionHandler: @escaping (Result<(ALTAccount, ALTAppleAPISession), Error>) -> Void)
     {
+        var didRequestVerificationCode = false
+
         func handleVerificationCode(_ completionHandler: @escaping (String?) -> Void)
         {
+            didRequestVerificationCode = true
+
             DispatchQueue.main.async {
                 let alert = NSAlert()
                 alert.messageText = NSLocalizedString("Two-Factor Authentication Enabled", comment: "")
@@ -482,6 +487,27 @@ private extension ALTDeviceManager
             if let account = account, let session = session
             {
                 completionHandler(.success((account, session)))
+            }
+            else if #available(macOS 27, *), let error,
+                    (error as NSError).domain == ALTUnderlyingAppleAPIErrorDomain,
+                    (error as NSError).code == -29004, !didRequestVerificationCode
+            {
+                Task {
+                    await RemoteAnisetteDataFetcher.shared.discardCachedIdentity(deviceID: anisetteData.deviceUniqueIdentifier)
+
+                    guard remainingIdentityReplacements > 0 else { return completionHandler(.failure(error)) }
+
+                    Logger.main.notice("Apple refused the anisette identity (-29004). Retrying with a new one, \(remainingIdentityReplacements, privacy: .public) replacement(s) left.")
+                    AnisetteDataManager.shared.requestAnisetteData { result in
+                        switch result
+                        {
+                        case .failure(let fetchError): completionHandler(.failure(fetchError))
+                        case .success(let newAnisetteData):
+                            self.authenticate(appleID: appleID, password: password, anisetteData: newAnisetteData,
+                                              remainingIdentityReplacements: remainingIdentityReplacements - 1, completionHandler: completionHandler)
+                        }
+                    }
+                }
             }
             else
             {

@@ -145,6 +145,21 @@ actor RemoteAnisetteDataFetcher
                                   deviceSerialNumber: Self.placeholderSerialNumber,
                                   deviceDescription: clientInfo, userAgent: userAgent)
     }
+
+    /// Clear only the refused identity; a concurrent fetch may already have replaced it.
+    func discardCachedIdentity(deviceID: String) async
+    {
+        if let currentTask
+        {
+            _ = try? await currentTask.value
+        }
+
+        guard let bytes = Keychain.shared.anisetteIdentityKey, bytes.count == 16,
+              AnisetteIdentity(bytes: bytes).deviceID.caseInsensitiveCompare(deviceID) == .orderedSame
+        else { return }
+
+        Keychain.shared.resetAnisetteIdentity()
+    }
 }
 
 @available(macOS 13, *)
